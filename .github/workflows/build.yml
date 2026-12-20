@@ -1,0 +1,33 @@
+name: Build Beatbox APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          unzip -q -o "$(ls *.zip | head -1)" -d project
+          echo "PROJECT_DIR=$(dirname "$(find project -name settings.gradle.kts | head -1)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
+      - name: Build APK
+        run: cd "$PROJECT_DIR" && gradle assembleDebug --no-daemon
+      - name: Publish APK as a download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" Beatbox-Music.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest Beatbox-Music.apk --title "Beatbox APK" --notes "Download Beatbox-Music.apk and install it."
